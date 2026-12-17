@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<!-- BUILD_TARAMANTA2_3D_MOBILE_V1 -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>たらまんた2号店｜3D店内レイアウト</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100dvh; overflow: hidden;
+      background: #0b1220; color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Meiryo", sans-serif;
+    }
+
+    /* 3D Canvas */
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100dvh;
+      touch-action: none;
+    }
+
+    /* Loading Overlay */
+    #loading {
+      position: fixed; inset: 0; z-index: 80;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: rgba(11, 18, 32, 0.94); backdrop-filter: blur(8px);
+      transition: opacity 0.3s ease; padding: 24px; text-align: center;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 42px; height: 42px; border: 4px solid rgba(56, 189, 248, 0.25);
+      border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Top HUD */
+    #hud-top {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+      padding: max(10px, env(safe-area-inset-top)) 10px 0 10px;
+      display: flex; flex-direction: column; gap: 8px;
+      pointer-events: none;
+    }
+    .top-bar {
+      pointer-events: auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px; padding: 8px 10px; backdrop-filter: blur(12px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    .brand { display: flex; flex-direction: column; min-width: 0; }
+    .brand h1 { font-size: 14px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+    .brand span { font-size: 10px; color: #94a3b8; white-space: nowrap; }
+
+    .seg {
+      display: inline-flex; background: rgba(11, 18, 32, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 2px; gap: 2px;
+    }
+    .seg button {
+      border: none; background: transparent; color: #cbd5e1; padding: 6px 10px;
+      border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .seg button.active { background: #1e4d94; color: #fff; }
+
+    .quick-row {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .chip-btn {
+      cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.30);
+      background: rgba(15, 23, 42, 0.78); color: #e2e8f0;
+      padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      backdrop-filter: blur(10px); white-space: nowrap;
+    }
+    .chip-btn.on { background: rgba(217, 91, 38, 0.88); border-color: #fb923c; color: #fff; }
+    .chip-btn.blue { background: rgba(30, 77, 148, 0.90); border-color: #60a5fa; color: #fff; }
+
+    /* Floating Show-UI Pill when HUD is hidden */
+    #btn-show-ui {
+      position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 40;
+      display: none; cursor: pointer;
+      background: rgba(15, 23, 42, 0.85); color: #fff; border: 1px solid rgba(96, 165, 250, 0.5);
+      padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      backdrop-filter: blur(10px);
+    }
+
+    /* On-Screen Touch Walk Pad (Bottom-Right) */
+    #walk-pad {
+      position: fixed; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 30;
+      display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px);
+      gap: 5px; padding: 7px; border-radius: 16px;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);
+      backdrop-filter: blur(10px); user-select: none; touch-action: none;
+    }
+    .pad-btn {
+      width: 44px; height: 44px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(30, 41, 59, 0.88); color: #f8fafc;
+      font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; user-select: none;
+    }
+    .pad-btn:active, .pad-btn.pressed { background: #1e4d94; border-color: #60a5fa; transform: scale(0.95); }
+    .pad-btn.turn { font-size: 15px; color: #7dd3fc; }
+
+    /* Bottom Preset Bar (Scrollable on Mobile) */
+    #hud-bottom {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      padding: 0 10px max(12px, env(safe-area-inset-bottom)) 10px;
+      pointer-events: none;
+    }
+    .preset-scroll {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px;
+      overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px; padding: 7px 8px; backdrop-filter: blur(12px);
+    }
+    .preset-scroll::-webkit-scrollbar { display: none; }
+    .preset-btn {
+      flex: 0 0 auto; cursor: pointer;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      white-space: nowrap;
+    }
+    .preset-btn.active { background: #1e4d94; border-color: #60a5fa; color: #fff; }
+
+    .hint-pill {
+      position: fixed; left: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 25;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px; padding: 6px 10px; font-size: 10.5px; color: #cbd5e1;
+      backdrop-filter: blur(8px); max-width: calc(100vw - 185px); line-height: 1.45;
+    }
+
+    body.hud-hidden #hud-top,
+    body.hud-hidden #hud-bottom,
+    body.hud-hidden #walk-pad,
+    body.hud-hidden .hint-pill { display: none !important; }
+    body.hud-hidden #btn-show-ui { display: block; }
+
+    /* Tab 2: Gallery View (Floorplan & 3 Renders) */
+    #gallery-view {
+      display: none; position: fixed; inset: 0; z-index: 25;
+      background: #0b1220; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: calc(76px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom)) 14px;
+    }
+    body.mode-gallery #gallery-view { display: block; }
+    body.mode-gallery #canvas-wrap,
+    body.mode-gallery #hud-bottom,
+    body.mode-gallery #walk-pad,
+    body.mode-gallery .hint-pill,
+    body.mode-gallery .quick-row { display: none !important; }
+
+    .gallery-inner { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .gallery-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 720px) { .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
+    .card {
+      background: #131f34; border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+    .card img { width: 100%; display: block; cursor: zoom-in; background: #0f172a; }
+    .card-cap { padding: 11px 13px; }
+    .card-cap h2 { font-size: 14px; font-weight: 700; color: #f8fafc; }
+    .card-cap p { font-size: 11.5px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
+
+    .dl-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; padding: 14px;
+      background: #131f34; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 14px;
+      align-items: center; justify-content: space-between;
+    }
+    .dl-bar span { font-size: 12px; color: #cbd5e1; font-weight: 600; }
+    .dl-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dl-btn {
+      text-decoration: none; background: #1e4d94; color: #fff; padding: 8px 13px;
+      border-radius: 9px; font-size: 12px; font-weight: 700; border: 1px solid #60a5fa;
+    }
+
+    /* Fullscreen Lightbox */
+    #lightbox {
+      display: none; position: fixed; inset: 0; z-index: 90;
+      background: rgba(5, 10, 20, 0.95); align-items: center; justify-content: center;
+      flex-direction: column; padding: 16px; gap: 10px;
+    }
+    #lightbox.open { display: flex; }
+    #lightbox img { max-width: 100%; max-height: 82dvh; border-radius: 8px; object-fit: contain; }
+    #lightbox .lb-close {
+      background: rgba(30, 41, 59, 0.92); color: #fff; border: 1px solid rgba(148, 163, 184, 0.4);
+      padding: 8px 20px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./viewer_lib/build/three.module.js",
+        "three/addons/": "./viewer_lib/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div id="loading-text">3Dデータを読み込み中...</div>
+  </div>
+
+  <button id="btn-show-ui">UI表示</button>
+
+  <div id="hud-top">
+    <div class="top-bar">
+      <div class="brand">
+        <h1>たらまんた2号店｜3D店内レイアウト</h1>
+        <span>客席 881×622cm ／ 厨房・トイレ 220cm</span>
+      </div>
+      <div class="seg" role="tablist">
+        <button id="tab-3d" class="active" role="tab">3Dウォーク</button>
+        <button id="tab-gallery" role="tab">平面図・画像(4)</button>
+      </div>
+    </div>
+    <div class="quick-row">
+      <button id="btn-ceiling" class="chip-btn on">天井：ON</button>
+      <button id="btn-lighting" class="chip-btn blue">照明：昼</button>
+      <button id="btn-hide-ui" class="chip-btn">UI隠す</button>
+    </div>
+  </div>
+
+  <div class="hint-pill">
+    1本指ドラッグ：周囲を見渡す<br />
+    2本指：ズーム ／ 右パッド：店内移動
+  </div>
+
+  <!-- スマホ片手操作用 移動＆回転パッド -->
+  <div id="walk-pad" aria-label="移動パッド">
+    <button class="pad-btn turn" data-act="turnL" title="左へ向き変更">↶</button>
+    <button class="pad-btn" data-act="fwd" title="前進">▲</button>
+    <button class="pad-btn turn" data-act="turnR" title="右へ向き変更">↷</button>
+    <button class="pad-btn" data-act="left" title="左移動">◀</button>
+    <button class="pad-btn" data-act="back" title="後退">▼</button>
+    <button class="pad-btn" data-act="right" title="右移動">▶</button>
+  </div>
+
+  <div id="hud-bottom">
+    <div class="preset-scroll" id="preset-bar">
+      <button class="preset-btn active" data-preset="nw">① 客席・「わ」壁</button>
+      <button class="preset-btn" data-preset="ne">② バー・牛角・入口</button>
+      <button class="preset-btn" data-preset="sw">③ 厨房・ダーツ・WC</button>
+      <button class="preset-btn" data-preset="ceil">④ 天井ジンベエ</button>
+      <button class="preset-btn" data-preset="plan">⑤ 真上平面（天井OFF）</button>
+    </div>
+  </div>
+
+  <!-- タブ2：平面図＆視点画像（タップで拡大） -->
+  <div id="gallery-view">
+    <div class="gallery-inner">
+      <div class="gallery-grid">
+        <div class="card">
+          <img src="./web_images/01_plan.jpg" alt="店内レイアウト平面図" loading="lazy" />
+          <div class="card-cap">
+            <h2>1. 店内レイアウト平面図（3D真上投影）</h2>
+            <p>内寸幅 622cm × 客席奥行 881cm ＋ 厨房・トイレ側 220cm。タップで拡大表示できます。</p>
+          </div>
+        </div>
+        <div class="card">
+          <img src="./web_images/02_view_nw.jpg" alt="客席・左わ壁・プロジェクター面" loading="lazy" />
+          <div class="card-cap">
+            <h2>2. 客席・「わ」ロゴ壁・プロジェクター面</h2>
+            <p>左壁2窓の中央に白「わ」ロゴ、オレンジベンチ＆焼肉3卓、奥の白壁投影、天井ジンベエザメ。</p>
+          </div>
+        </div>
+        <div class="card">
+          <img src="./web_images/03_view_ne.jpg" alt="右壁バー・ボトル棚・入口ガラス扉" loading="lazy" />
+          <div class="card-cap">
+            <h2>3. 右壁バー・窓ボトル棚・入口ガラス扉</h2>
+            <p>北東コンパクトL字バー、窓のくぼみボトル棚、樽ハイテーブル、牛角装飾、両開きガラス扉。</p>
+          </div>
+        </div>
+        <div class="card">
+          <img src="./web_images/04_view_sw.jpg" alt="厨房・ネタケース・ダーツ・トイレ個室" loading="lazy" />
+          <div class="card-cap">
+            <h2>4. 厨房ネタケース・ダーツ・約1畳トイレ</h2>
+            <p>手前ツライチ木製ドアのトイレ個室、厨房カウンター＆ネタケース、南西木張りダーツコーナー。</p>
+          </div>
+        </div>
+      </div>
+      <div class="dl-bar">
+        <span>3Dデータ書き出し（Unreal Engine / Unity 対応）</span>
+        <div class="dl-links">
+          <a class="dl-btn" href="./exports/taramanta2_furnished.glb" download>GLB ダウンロード (2.2MB)</a>
+          <a class="dl-btn" href="./exports/taramanta2_furnished.fbx" download>FBX ダウンロード (1.7MB)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 画像拡大ライトボックス -->
+  <div id="lightbox">
+    <img id="lb-img" src="" alt="拡大画像" />
+    <button class="lb-close" id="lb-close">閉じる</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const loadingEl = document.getElementById('loading');
+    const loadingText = document.getElementById('loading-text');
+
+    // Blender Z-up (bx, by, bz) -> Three.js Y-up (bx, bz, -by)
+    const b2t = (bx, by, bz) => new THREE.Vector3(bx, bz, -by);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1220);
+
+    const isPortrait = () => window.innerHeight > window.innerWidth;
+    const calcFov = () => (isPortrait() ? 74 : 60);
+
+    const camera = new THREE.PerspectiveCamera(calcFov(), window.innerWidth / window.innerHeight, 0.05, 120);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.09;
+    controls.rotateSpeed = 0.72;
+    controls.minDistance = 0.20;
+    controls.maxDistance = 26.0;
+    controls.maxPolarAngle = Math.PI * 0.96;
+
+    // 室内照明（昼 / 夜 切替）
+    const hemi = new THREE.HemisphereLight(0xf2f7ff, 0x3b4a5e, 1.45);
+    scene.add(hemi);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.90);
+    dirLight.position.copy(b2t(9.0, 5.5, 8.0));
+    scene.add(dirLight);
+
+    const interiorLights = [
+      { pos: b2t(3.11, 8.20, 2.35), color: 0xfff8ef, day: 15.0, night: 7.0 },
+      { pos: b2t(3.11, 4.60, 2.35), color: 0xfff8ef, day: 15.0, night: 7.0 },
+      { pos: b2t(2.80, 1.35, 2.30), color: 0xffe8cc, day: 11.5, night: 8.5 },
+      { pos: b2t(4.70, 9.50, 1.95), color: 0xffc978, day: 8.5,  night: 12.0 },
+      { pos: b2t(1.10, 6.60, 1.90), color: 0xffc978, day: 7.5,  night: 10.5 },
+    ].map((cfg) => {
+      const pl = new THREE.PointLight(cfg.color, cfg.day, 14, 1.55);
+      pl.position.copy(cfg.pos);
+      scene.add(pl);
+      return { light: pl, day: cfg.day, night: cfg.night };
+    });
+
+    let nightMode = false;
+    function setNightMode(isNight) {
+      nightMode = isNight;
+      hemi.intensity = isNight ? 0.62 : 1.45;
+      dirLight.intensity = isNight ? 0.25 : 0.90;
+      interiorLights.forEach(({ light, day, night }) => { light.intensity = isNight ? night : day; });
+      const btn = document.getElementById('btn-lighting');
+      btn.textContent = isNight ? '照明：夜ムード' : '照明：昼';
+      btn.classList.toggle('on', isNight);
+      btn.classList.toggle('blue', !isNight);
+    }
+
+    const ceilingMeshes = [];
+    let ceilingVisible = true;
+    function setCeilingVisible(vis) {
+      ceilingVisible = vis;
+      ceilingMeshes.forEach((m) => { m.visible = vis; });
+      const btn = document.getElementById('btn-ceiling');
+      btn.textContent = vis ? '天井：ON' : '天井：OFF';
+      btn.classList.toggle('on', vis);
+    }
+
+    const PRESETS = {
+      nw:   { pos: b2t(4.95, 2.70, 1.55), target: b2t(1.65, 8.20, 1.30), ceil: true },
+      ne:   { pos: b2t(1.45, 3.20, 1.52), target: b2t(5.80, 7.10, 1.35), ceil: true },
+      sw:   { pos: b2t(3.15, 8.20, 1.55), target: b2t(2.95, 1.65, 1.30), ceil: true },
+      ceil: { pos: b2t(3.11, 7.80, 0.85), target: b2t(3.11, 4.40, 2.60), ceil: true },
+      plan: { pos: b2t(3.11, 5.50, 15.2), target: b2t(3.11, 5.51, 0.00), ceil: false },
+    };
+
+    let animFrom = null;
+    function goPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      setCeilingVisible(p.ceil);
+      animFrom = {
+        t: 0,
+        startPos: camera.position.clone(),
+        endPos: p.pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: p.target.clone(),
+      };
+      document.querySelectorAll('#preset-bar button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.preset === key);
+      });
+    }
+
+    camera.position.copy(PRESETS.nw.pos);
+    controls.target.copy(PRESETS.nw.target);
+    controls.update();
+
+    const loader = new GLTFLoader();
+    loader.load(
+      './exports/taramanta2_furnished.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj.isMesh) {
+            if (obj.name.startsWith('Ceiling_')) ceilingMeshes.push(obj);
+            if (obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => {
+                if (obj.name.includes('Ceiling_MAT01') || obj.name.includes('Wa_Logo') || obj.name.includes('Projector') || obj.name.includes('Dartboard')) {
+                  m.side = THREE.DoubleSide;
+                }
+              });
+            }
+          }
+        });
+        scene.add(root);
+        setCeilingVisible(true);
+        loadingEl.classList.add('hidden');
+        window.__TARAMANTA_LOADED__ = true;
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          loadingText.textContent = `3Dデータを読み込み中... ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+        }
+      },
+      (err) => {
+        console.error('GLB Load Error:', err);
+        loadingText.textContent = `読み込みエラー: ${err?.message || err}`;
+      }
+    );
+
+    // タブ切替（3Dウォーク / 平面図・画像）
+    const tab3d = document.getElementById('tab-3d');
+    const tabGal = document.getElementById('tab-gallery');
+    tab3d.addEventListener('click', () => {
+      document.body.classList.remove('mode-gallery');
+      tab3d.classList.add('active');
+      tabGal.classList.remove('active');
+    });
+    tabGal.addEventListener('click', () => {
+      document.body.classList.add('mode-gallery');
+      tabGal.classList.add('active');
+      tab3d.classList.remove('active');
+    });
+
+    // ライトボックス拡大
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    document.querySelectorAll('#gallery-view .card img').forEach((img) => {
+      img.addEventListener('click', () => {
+        lbImg.src = img.src;
+        lb.classList.add('open');
+      });
+    });
+    const closeLb = () => lb.classList.remove('open');
+    document.getElementById('lb-close').addEventListener('click', closeLb);
+    lb.addEventListener('click', (e) => { if (e.target === lb) closeLb(); });
+
+    // HUDボタン
+    document.querySelectorAll('#preset-bar button').forEach((btn) => {
+      btn.addEventListener('click', () => goPreset(btn.dataset.preset));
+    });
+    document.getElementById('btn-ceiling').addEventListener('click', () => setCeilingVisible(!ceilingVisible));
+    document.getElementById('btn-lighting').addEventListener('click', () => setNightMode(!nightMode));
+    document.getElementById('btn-hide-ui').addEventListener('click', () => document.body.classList.add('hud-hidden'));
+    document.getElementById('btn-show-ui').addEventListener('click', () => document.body.classList.remove('hud-hidden'));
+
+    // タッチ移動パッド + PCキーボード移動
+    const activeActs = new Set();
+    document.querySelectorAll('#walk-pad .pad-btn').forEach((btn) => {
+      const act = btn.dataset.act;
+      const start = (e) => { e.preventDefault(); activeActs.add(act); btn.classList.add('pressed'); };
+      const stop = () => { activeActs.delete(act); btn.classList.remove('pressed'); };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointerleave', stop);
+      btn.addEventListener('pointercancel', stop);
+    });
+
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => keys.add(e.code));
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    const clock = new THREE.Clock();
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const move = new THREE.Vector3();
+    const offset = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (animFrom) {
+        animFrom.t = Math.min(1, animFrom.t + dt * 2.6);
+        const s = 1 - Math.pow(1 - animFrom.t, 3);
+        camera.position.lerpVectors(animFrom.startPos, animFrom.endPos, s);
+        controls.target.lerpVectors(animFrom.startTarget, animFrom.endTarget, s);
+        if (animFrom.t >= 1) animFrom = null;
+      }
+
+      // 左右ターン（タッチパッド ↶ / ↷）
+      const turnDir = (activeActs.has('turnL') ? 1 : 0) - (activeActs.has('turnR') ? 1 : 0);
+      if (turnDir !== 0) {
+        animFrom = null;
+        offset.copy(controls.target).sub(camera.position);
+        offset.applyAxisAngle(camera.up, turnDir * 1.45 * dt);
+        controls.target.copy(camera.position).add(offset);
+      }
+
+      // 前後左右移動（タッチパッド or WASD / 矢印）
+      const speed = 2.8 * dt;
+      camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() > 1e-6) fwd.normalize();
+      right.crossVectors(fwd, camera.up).normalize();
+      move.set(0, 0, 0);
+
+      if (activeActs.has('fwd') || keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, speed);
+      if (activeActs.has('back') || keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -speed);
+      if (activeActs.has('right') || keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, speed);
+      if (activeActs.has('left') || keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -speed);
+      if (keys.has('KeyE')) move.y += speed * 0.7;
+      if (keys.has('KeyQ')) move.y -= speed * 0.7;
+
+      if (move.lengthSq() > 0) {
+        animFrom = null;
+        camera.position.add(move);
+        controls.target.add(move);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.fov = calcFov();
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
