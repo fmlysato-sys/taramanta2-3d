@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- BUILD_TARAMANTA2_3D_MOBILE_V1 -->
+<!-- BUILD_TARAMANTA2_3D_EDITOR_VR_V2 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b1220" />
-  <title>たらまんた2号店｜3D店内レイアウト</title>
+  <title>たらまんた2号店｜360°内覧＆3Dレイアウト</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -15,15 +15,13 @@
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Meiryo", sans-serif;
     }
 
-    /* 3D Canvas */
     #canvas-wrap {
       position: fixed; inset: 0; width: 100%; height: 100dvh;
       touch-action: none;
     }
 
-    /* Loading Overlay */
     #loading {
-      position: fixed; inset: 0; z-index: 80;
+      position: fixed; inset: 0; z-index: 90;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
       background: rgba(11, 18, 32, 0.94); backdrop-filter: blur(8px);
       transition: opacity 0.3s ease; padding: 24px; text-align: center;
@@ -35,31 +33,40 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    #toast {
+      position: fixed; top: calc(116px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      z-index: 95; background: rgba(16, 185, 129, 0.94); color: #fff;
+      padding: 9px 16px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; pointer-events: none;
+      transition: opacity 0.22s ease; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; }
+
     /* Top HUD */
     #hud-top {
       position: fixed; top: 0; left: 0; right: 0; z-index: 30;
-      padding: max(10px, env(safe-area-inset-top)) 10px 0 10px;
-      display: flex; flex-direction: column; gap: 8px;
+      padding: max(8px, env(safe-area-inset-top)) 10px 0 10px;
+      display: flex; flex-direction: column; gap: 6px;
       pointer-events: none;
     }
     .top-bar {
       pointer-events: auto;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
-      border-radius: 14px; padding: 8px 10px; backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px; padding: 7px 10px; backdrop-filter: blur(12px);
       box-shadow: 0 6px 20px rgba(0,0,0,0.35);
     }
     .brand { display: flex; flex-direction: column; min-width: 0; }
-    .brand h1 { font-size: 14px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+    .brand h1 { font-size: 13.5px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
     .brand span { font-size: 10px; color: #94a3b8; white-space: nowrap; }
 
     .seg {
-      display: inline-flex; background: rgba(11, 18, 32, 0.72);
+      display: inline-flex; background: rgba(11, 18, 32, 0.78);
       border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 2px; gap: 2px;
     }
     .seg button {
-      border: none; background: transparent; color: #cbd5e1; padding: 6px 10px;
-      border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+      border: none; background: transparent; color: #cbd5e1; padding: 6px 9px;
+      border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .seg button.active { background: #1e4d94; color: #fff; }
 
@@ -69,51 +76,41 @@
     }
     .chip-btn {
       cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.30);
-      background: rgba(15, 23, 42, 0.78); color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.80); color: #e2e8f0;
       padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700;
       backdrop-filter: blur(10px); white-space: nowrap;
     }
-    .chip-btn.on { background: rgba(217, 91, 38, 0.88); border-color: #fb923c; color: #fff; }
-    .chip-btn.blue { background: rgba(30, 77, 148, 0.90); border-color: #60a5fa; color: #fff; }
+    .chip-btn.on { background: rgba(217, 91, 38, 0.90); border-color: #fb923c; color: #fff; }
+    .chip-btn.blue { background: rgba(30, 77, 148, 0.92); border-color: #60a5fa; color: #fff; }
+    .chip-btn.green { background: rgba(16, 185, 129, 0.88); border-color: #34d399; color: #fff; }
 
-    /* Floating Show-UI Pill when HUD is hidden */
     #btn-show-ui {
-      position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 40;
+      position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 45;
       display: none; cursor: pointer;
-      background: rgba(15, 23, 42, 0.85); color: #fff; border: 1px solid rgba(96, 165, 250, 0.5);
+      background: rgba(15, 23, 42, 0.86); color: #fff; border: 1px solid rgba(96, 165, 250, 0.55);
       padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
-      backdrop-filter: blur(10px);
     }
 
-    /* On-Screen Touch Walk Pad (Bottom-Right) */
-    #walk-pad {
-      position: fixed; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 30;
-      display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px);
-      gap: 5px; padding: 7px; border-radius: 16px;
-      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);
-      backdrop-filter: blur(10px); user-select: none; touch-action: none;
-    }
-    .pad-btn {
-      width: 44px; height: 44px; border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.32);
-      background: rgba(30, 41, 59, 0.88); color: #f8fafc;
-      font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
-      cursor: pointer; touch-action: none; user-select: none;
-    }
-    .pad-btn:active, .pad-btn.pressed { background: #1e4d94; border-color: #60a5fa; transform: scale(0.95); }
-    .pad-btn.turn { font-size: 15px; color: #7dd3fc; }
+    /* Mode visibility rules */
+    .only-pano, .only-3d { display: none; }
+    body.mode-pano .only-pano { display: flex; }
+    body.mode-3d .only-3d { display: flex; }
+    body.mode-3d #walk-pad { display: grid; }
+    body.mode-3d.editing #walk-pad, body.mode-3d.editing #hint-3d { display: none !important; }
+    body.mode-pano #walk-pad, body.mode-gallery #walk-pad { display: none !important; }
 
-    /* Bottom Preset Bar (Scrollable on Mobile) */
+    /* Bottom Bars */
     #hud-bottom {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-      padding: 0 10px max(12px, env(safe-area-inset-bottom)) 10px;
+      padding: 0 10px max(10px, env(safe-area-inset-bottom)) 10px;
+      display: flex; flex-direction: column; gap: 7px;
       pointer-events: none;
     }
     .preset-scroll {
       pointer-events: auto;
       display: flex; align-items: center; gap: 6px;
       overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
-      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 14px; padding: 7px 8px; backdrop-filter: blur(12px);
     }
     .preset-scroll::-webkit-scrollbar { display: none; }
@@ -121,17 +118,80 @@
       flex: 0 0 auto; cursor: pointer;
       border: 1px solid rgba(148, 163, 184, 0.28);
       background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
-      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      padding: 7px 11px; border-radius: 10px; font-size: 11.5px; font-weight: 700;
       white-space: nowrap;
     }
     .preset-btn.active { background: #1e4d94; border-color: #60a5fa; color: #fff; }
+    .preset-btn.spot { background: rgba(217, 91, 38, 0.25); border-color: rgba(251, 146, 60, 0.55); color: #ffedd5; }
+    .preset-btn.spot.active { background: #d95b26; border-color: #fdba74; color: #fff; }
+
+    /* Touch Walk Pad (3D Mode) */
+    #walk-pad {
+      position: fixed; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 30;
+      display: none; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px);
+      gap: 5px; padding: 6px; border-radius: 15px;
+      background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.25);
+      backdrop-filter: blur(10px); user-select: none; touch-action: none;
+    }
+    .pad-btn {
+      width: 42px; height: 42px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(30, 41, 59, 0.90); color: #f8fafc;
+      font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; user-select: none;
+    }
+    .pad-btn:active, .pad-btn.pressed { background: #1e4d94; border-color: #60a5fa; transform: scale(0.95); }
+    .pad-btn.turn { font-size: 14px; color: #7dd3fc; }
 
     .hint-pill {
-      position: fixed; left: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 25;
-      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+      position: fixed; left: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 25;
+      background: rgba(15, 23, 42, 0.74); border: 1px solid rgba(148, 163, 184, 0.22);
       border-radius: 10px; padding: 6px 10px; font-size: 10.5px; color: #cbd5e1;
-      backdrop-filter: blur(8px); max-width: calc(100vw - 185px); line-height: 1.45;
+      backdrop-filter: blur(8px); max-width: calc(100vw - 178px); line-height: 1.45;
     }
+
+    /* Interactive Color & Furniture Editor Drawer */
+    #editor-drawer {
+      pointer-events: auto;
+      display: none; flex-direction: column; gap: 8px;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(96, 165, 250, 0.42);
+      border-radius: 16px; padding: 10px 11px; backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    body.mode-3d.editing #editor-drawer { display: flex; }
+
+    .ed-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .ed-tabs { display: inline-flex; gap: 4px; }
+    .ed-tab {
+      border: 1px solid rgba(148, 163, 184, 0.30); background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1; padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .ed-tab.active { background: #1e4d94; border-color: #60a5fa; color: #fff; }
+    .ed-body { display: none; flex-direction: column; gap: 7px; }
+    .ed-body.active { display: flex; }
+
+    .swatch-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .swatch-label { font-size: 11px; color: #94a3b8; font-weight: 700; min-width: 64px; flex: 0 0 auto; }
+    .swatch {
+      width: 26px; height: 26px; border-radius: 50%; flex: 0 0 auto; cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.45); transition: transform 0.12s;
+    }
+    .swatch.active { border-color: #38bdf8; transform: scale(1.14); box-shadow: 0 0 0 2px rgba(56,189,248,0.45); }
+    input[type="color"].swatch-pick {
+      width: 28px; height: 26px; border: 1px solid rgba(148,163,184,0.4); border-radius: 6px;
+      background: transparent; cursor: pointer; flex: 0 0 auto; padding: 0;
+    }
+
+    .ed-status { font-size: 11px; color: #7dd3fc; font-weight: 700; }
+    .ed-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ed-btn {
+      cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(30, 41, 59, 0.92); color: #f1f5f9;
+      padding: 6px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;
+    }
+    .ed-btn:active { transform: scale(0.96); }
+    .ed-btn.danger { background: rgba(220, 38, 38, 0.35); border-color: #f87171; color: #fecaca; }
+    .ed-btn.primary { background: rgba(16, 185, 129, 0.85); border-color: #34d399; color: #fff; }
 
     body.hud-hidden #hud-top,
     body.hud-hidden #hud-bottom,
@@ -139,16 +199,15 @@
     body.hud-hidden .hint-pill { display: none !important; }
     body.hud-hidden #btn-show-ui { display: block; }
 
-    /* Tab 2: Gallery View (Floorplan & 3 Renders) */
+    /* Tab 3: Gallery View */
     #gallery-view {
       display: none; position: fixed; inset: 0; z-index: 25;
       background: #0b1220; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      padding: calc(76px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom)) 14px;
+      padding: calc(106px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom)) 14px;
     }
     body.mode-gallery #gallery-view { display: block; }
     body.mode-gallery #canvas-wrap,
     body.mode-gallery #hud-bottom,
-    body.mode-gallery #walk-pad,
     body.mode-gallery .hint-pill,
     body.mode-gallery .quick-row { display: none !important; }
 
@@ -161,7 +220,7 @@
     }
     .card img { width: 100%; display: block; cursor: zoom-in; background: #0f172a; }
     .card-cap { padding: 11px 13px; }
-    .card-cap h2 { font-size: 14px; font-weight: 700; color: #f8fafc; }
+    .card-cap h2 { font-size: 13.5px; font-weight: 700; color: #f8fafc; }
     .card-cap p { font-size: 11.5px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
 
     .dl-bar {
@@ -176,9 +235,8 @@
       border-radius: 9px; font-size: 12px; font-weight: 700; border: 1px solid #60a5fa;
     }
 
-    /* Fullscreen Lightbox */
     #lightbox {
-      display: none; position: fixed; inset: 0; z-index: 90;
+      display: none; position: fixed; inset: 0; z-index: 95;
       background: rgba(5, 10, 20, 0.95); align-items: center; justify-content: center;
       flex-direction: column; padding: 16px; gap: 10px;
     }
@@ -198,12 +256,13 @@
     }
   </script>
 </head>
-<body>
+<body class="mode-pano">
   <div id="canvas-wrap"></div>
+  <div id="toast"></div>
 
   <div id="loading">
     <div class="spinner"></div>
-    <div id="loading-text">3Dデータを読み込み中...</div>
+    <div id="loading-text">360°パノラマ＆3Dデータを読み込み中...</div>
   </div>
 
   <button id="btn-show-ui">UI表示</button>
@@ -211,38 +270,119 @@
   <div id="hud-top">
     <div class="top-bar">
       <div class="brand">
-        <h1>たらまんた2号店｜3D店内レイアウト</h1>
+        <h1>たらまんた2号店｜360°＆3D</h1>
         <span>客席 881×622cm ／ 厨房・トイレ 220cm</span>
       </div>
       <div class="seg" role="tablist">
-        <button id="tab-3d" class="active" role="tab">3Dウォーク</button>
-        <button id="tab-gallery" role="tab">平面図・画像(4)</button>
+        <button id="tab-pano" class="active" role="tab">リアル360°</button>
+        <button id="tab-3d" role="tab">3D配置・色</button>
+        <button id="tab-gallery" role="tab">平面図・画像</button>
       </div>
     </div>
-    <div class="quick-row">
+
+    <!-- リアル360°用クイックバー -->
+    <div class="quick-row only-pano">
+      <button id="btn-pano-spot1" class="chip-btn on">📍 ① 客席・バー中央</button>
+      <button id="btn-pano-spot2" class="chip-btn">📍 ② 入口・厨房・ダーツ前</button>
+      <button id="btn-hide-ui-p" class="chip-btn">UI隠す</button>
+    </div>
+
+    <!-- 3D配置・色変更用クイックバー -->
+    <div class="quick-row only-3d">
+      <button id="btn-edit-mode" class="chip-btn green">🛠 色・家具を動かす</button>
       <button id="btn-ceiling" class="chip-btn on">天井：ON</button>
       <button id="btn-lighting" class="chip-btn blue">照明：昼</button>
-      <button id="btn-hide-ui" class="chip-btn">UI隠す</button>
+      <button id="btn-hide-ui-3d" class="chip-btn">UI隠す</button>
     </div>
   </div>
 
-  <div class="hint-pill">
-    1本指ドラッグ：周囲を見渡す<br />
-    2本指：ズーム ／ 右パッド：店内移動
+  <!-- 操作ヒント -->
+  <div class="hint-pill only-pano" id="hint-pano">
+    指1本で360°見渡し（天井・床もOK）<br />
+    上の📍ボタンで店内2地点を移動
+  </div>
+  <div class="hint-pill only-3d" id="hint-3d">
+    1本指：回転 ／ 2本指：ズーム<br />
+    「🛠 色・家具を動かす」で色＆配置変更
   </div>
 
-  <!-- スマホ片手操作用 移動＆回転パッド -->
+  <!-- 3D移動パッド -->
   <div id="walk-pad" aria-label="移動パッド">
-    <button class="pad-btn turn" data-act="turnL" title="左へ向き変更">↶</button>
-    <button class="pad-btn" data-act="fwd" title="前進">▲</button>
-    <button class="pad-btn turn" data-act="turnR" title="右へ向き変更">↷</button>
-    <button class="pad-btn" data-act="left" title="左移動">◀</button>
-    <button class="pad-btn" data-act="back" title="後退">▼</button>
-    <button class="pad-btn" data-act="right" title="右移動">▶</button>
+    <button class="pad-btn turn" data-act="turnL">↶</button>
+    <button class="pad-btn" data-act="fwd">▲</button>
+    <button class="pad-btn turn" data-act="turnR">↷</button>
+    <button class="pad-btn" data-act="left">◀</button>
+    <button class="pad-btn" data-act="back">▼</button>
+    <button class="pad-btn" data-act="right">▶</button>
   </div>
 
   <div id="hud-bottom">
-    <div class="preset-scroll" id="preset-bar">
+    <!-- 3D編集ドロワー（色指定・家具ドラッグ・増減・URL共有） -->
+    <div id="editor-drawer">
+      <div class="ed-head">
+        <div class="ed-tabs">
+          <button class="ed-tab active" id="ed-tab-move">🪑 家具を動かす</button>
+          <button class="ed-tab" id="ed-tab-color">🎨 色を変える</button>
+        </div>
+        <button class="ed-btn primary" id="btn-share-layout">📤 この配置・色を共有</button>
+      </div>
+
+      <div class="ed-body active" id="ed-body-move">
+        <div class="ed-status" id="ed-selected-label">家具をタップして指でドラッグ移動できます</div>
+        <div class="ed-actions">
+          <button class="ed-btn" id="ed-top-view">📐 真上から編集</button>
+          <button class="ed-btn" id="ed-rot-l">↺ 左45°</button>
+          <button class="ed-btn" id="ed-rot-r">↻ 右45°</button>
+          <button class="ed-btn" id="ed-add-table">＋ テーブル追加</button>
+          <button class="ed-btn" id="ed-add-chair">＋ 椅子追加</button>
+          <button class="ed-btn danger" id="ed-del-item">🗑 削除</button>
+          <button class="ed-btn" id="ed-reset-all">↺ 初期化</button>
+        </div>
+      </div>
+
+      <div class="ed-body" id="ed-body-color">
+        <div class="swatch-row" data-target="wall">
+          <span class="swatch-label">壁の色</span>
+          <button class="swatch active" data-hex="default" style="background:#1e4d94" title="標準ブルー"></button>
+          <button class="swatch" data-hex="#1B4E9B" style="background:#1B4E9B" title="鮮やかブルー"></button>
+          <button class="swatch" data-hex="#2563EB" style="background:#2563EB" title="明るい海ブルー"></button>
+          <button class="swatch" data-hex="#0F766E" style="background:#0F766E" title="エメラルド青緑"></button>
+          <button class="swatch" data-hex="#1E3A5F" style="background:#1E3A5F" title="深海ブルー"></button>
+          <button class="swatch" data-hex="#F1F5F9" style="background:#F1F5F9" title="白壁"></button>
+          <input type="color" class="swatch-pick" id="pick-wall" value="#1e4d94" title="自由色" />
+        </div>
+        <div class="swatch-row" data-target="seat">
+          <span class="swatch-label">椅子・ベンチ</span>
+          <button class="swatch active" data-hex="default" style="background:#d95b26" title="標準オレンジ"></button>
+          <button class="swatch" data-hex="#EA580C" style="background:#EA580C" title="明るめオレンジ"></button>
+          <button class="swatch" data-hex="#B45309" style="background:#B45309" title="キャメル革"></button>
+          <button class="swatch" data-hex="#1D4ED8" style="background:#1D4ED8" title="マリンブルー"></button>
+          <button class="swatch" data-hex="#451A03" style="background:#451A03" title="ダークブラウン"></button>
+          <button class="swatch" data-hex="#E7E5E4" style="background:#E7E5E4" title="アイボリー"></button>
+          <input type="color" class="swatch-pick" id="pick-seat" value="#d95b26" title="自由色" />
+        </div>
+        <div class="swatch-row" data-target="floor">
+          <span class="swatch-label">床の色</span>
+          <button class="swatch active" data-hex="default" style="background:#3b4756" title="標準モルタル"></button>
+          <button class="swatch" data-hex="#262E38" style="background:#262E38" title="濃モルタル"></button>
+          <button class="swatch" data-hex="#64748B" style="background:#64748B" title="明るめグレー"></button>
+          <button class="swatch" data-hex="#6B4423" style="background:#6B4423" title="木目ブラウン"></button>
+          <input type="color" class="swatch-pick" id="pick-floor" value="#3b4756" title="自由色" />
+        </div>
+      </div>
+    </div>
+
+    <!-- リアル360°用 向きショートカット -->
+    <div class="preset-scroll only-pano" id="pano-look-bar">
+      <button class="preset-btn active" data-look="front">🏖 奥プロジェクター＆バー</button>
+      <button class="preset-btn" data-look="left">🌊 左「わ」壁・客席</button>
+      <button class="preset-btn" data-look="right">🐂 右バー・牛角・入口</button>
+      <button class="preset-btn" data-look="back">🎯 厨房・ダーツ・WC</button>
+      <button class="preset-btn" data-look="up">🐋 天井ジンベエ見上げ</button>
+    </div>
+
+    <!-- 3D用 視点プリセット -->
+    <div class="preset-scroll only-3d" id="preset-bar">
       <button class="preset-btn active" data-preset="nw">① 客席・「わ」壁</button>
       <button class="preset-btn" data-preset="ne">② バー・牛角・入口</button>
       <button class="preset-btn" data-preset="sw">③ 厨房・ダーツ・WC</button>
@@ -251,7 +391,7 @@
     </div>
   </div>
 
-  <!-- タブ2：平面図＆視点画像（タップで拡大） -->
+  <!-- タブ3：平面図＆静止画ギャラリー -->
   <div id="gallery-view">
     <div class="gallery-inner">
       <div class="gallery-grid">
@@ -259,7 +399,7 @@
           <img src="./web_images/01_plan.jpg" alt="店内レイアウト平面図" loading="lazy" />
           <div class="card-cap">
             <h2>1. 店内レイアウト平面図（3D真上投影）</h2>
-            <p>内寸幅 622cm × 客席奥行 881cm ＋ 厨房・トイレ側 220cm。タップで拡大表示できます。</p>
+            <p>内寸幅 622cm × 客席奥行 881cm ＋ 厨房・トイレ側 220cm。タップで拡大できます。</p>
           </div>
         </div>
         <div class="card">
@@ -287,14 +427,13 @@
       <div class="dl-bar">
         <span>3Dデータ書き出し（Unreal Engine / Unity 対応）</span>
         <div class="dl-links">
-          <a class="dl-btn" href="./exports/taramanta2_furnished.glb" download>GLB ダウンロード (2.2MB)</a>
-          <a class="dl-btn" href="./exports/taramanta2_furnished.fbx" download>FBX ダウンロード (1.7MB)</a>
+          <a class="dl-btn" href="./exports/taramanta2_furnished.glb" download>GLB ダウンロード</a>
+          <a class="dl-btn" href="./exports/taramanta2_furnished.fbx" download>FBX ダウンロード</a>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 画像拡大ライトボックス -->
   <div id="lightbox">
     <img id="lb-img" src="" alt="拡大画像" />
     <button class="lb-close" id="lb-close">閉じる</button>
@@ -308,17 +447,18 @@
     const wrap = document.getElementById('canvas-wrap');
     const loadingEl = document.getElementById('loading');
     const loadingText = document.getElementById('loading-text');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+    }
 
-    // Blender Z-up (bx, by, bz) -> Three.js Y-up (bx, bz, -by)
     const b2t = (bx, by, bz) => new THREE.Vector3(bx, bz, -by);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
-
     const isPortrait = () => window.innerHeight > window.innerWidth;
-    const calcFov = () => (isPortrait() ? 74 : 60);
 
-    const camera = new THREE.PerspectiveCamera(calcFov(), window.innerWidth / window.innerHeight, 0.05, 120);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -327,7 +467,132 @@
     renderer.toneMappingExposure = 1.05;
     wrap.appendChild(renderer.domElement);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
+    // =========================================================================
+    // A) リアル360°パノラマシーン（Street View風）
+    // =========================================================================
+    const panoScene = new THREE.Scene();
+    const panoCamera = new THREE.PerspectiveCamera(isPortrait() ? 78 : 66, window.innerWidth / window.innerHeight, 0.1, 100);
+    const panoGeo = new THREE.SphereGeometry(30, 72, 48);
+    panoGeo.scale(-1, 1, 1);
+    const panoMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const panoSphere = new THREE.Mesh(panoGeo, panoMat);
+    panoScene.add(panoSphere);
+
+    const texLoader = new THREE.TextureLoader();
+    const panoTextures = {};
+    let currentPanoSpot = 'spot1';
+    let panoLon = 180, panoLat = 0;
+    let targetLon = 180, targetLat = 0;
+
+    function loadPanoSpot(spotKey, onDone) {
+      currentPanoSpot = spotKey;
+      document.getElementById('btn-pano-spot1').classList.toggle('on', spotKey === 'spot1');
+      document.getElementById('btn-pano-spot2').classList.toggle('on', spotKey === 'spot2');
+      const url = spotKey === 'spot1' ? './web_images/pano_spot1.jpg' : './web_images/pano_spot2.jpg';
+      if (panoTextures[spotKey]) {
+        panoMat.map = panoTextures[spotKey];
+        panoMat.needsUpdate = true;
+        if (onDone) onDone();
+        return;
+      }
+      texLoader.load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          panoTextures[spotKey] = tex;
+          if (currentPanoSpot === spotKey) {
+            panoMat.map = tex;
+            panoMat.needsUpdate = true;
+          }
+          if (onDone) onDone();
+        },
+        undefined,
+        (err) => {
+          console.error('Pano load error:', err);
+          if (onDone) onDone();
+        }
+      );
+    }
+
+    // パノラマ1本指ドラッグ & ピンチズーム
+    let panoDragging = false, lastPx = 0, lastPy = 0;
+    let pinchDist0 = 0, pinchFov0 = 75;
+    const activeTouches = new Map();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (activeMode !== 'pano') return;
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 1) {
+        panoDragging = true;
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+      } else if (activeTouches.size === 2) {
+        panoDragging = false;
+        const pts = [...activeTouches.values()];
+        pinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchFov0 = panoCamera.fov;
+      }
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (activeMode !== 'pano' || !activeTouches.has(e.pointerId)) return;
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 1 && panoDragging) {
+        const dx = e.clientX - lastPx;
+        const dy = e.clientY - lastPy;
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+        const sens = 0.22 * (panoCamera.fov / 75);
+        targetLon -= dx * sens;
+        targetLat = Math.max(-82, Math.min(84, targetLat + dy * sens));
+      } else if (activeTouches.size === 2 && pinchDist0 > 10) {
+        const pts = [...activeTouches.values()];
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        panoCamera.fov = Math.max(38, Math.min(96, pinchFov0 * (pinchDist0 / Math.max(10, d))));
+        panoCamera.updateProjectionMatrix();
+      }
+    });
+    const endPanoPtr = (e) => {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size === 0) panoDragging = false;
+    };
+    renderer.domElement.addEventListener('pointerup', endPanoPtr);
+    renderer.domElement.addEventListener('pointercancel', endPanoPtr);
+    renderer.domElement.addEventListener('wheel', (e) => {
+      if (activeMode !== 'pano') return;
+      panoCamera.fov = Math.max(38, Math.min(96, panoCamera.fov + e.deltaY * 0.04));
+      panoCamera.updateProjectionMatrix();
+    }, { passive: true });
+
+    const PANO_LOOKS = {
+      front: { lon: 180, lat: 2 },
+      left:  { lon: 98,  lat: 0 },
+      right: { lon: 262, lat: 0 },
+      back:  { lon: 0,   lat: -2 },
+      up:    { lon: 180, lat: 68 },
+    };
+    document.querySelectorAll('#pano-look-bar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lk = PANO_LOOKS[btn.dataset.look];
+        if (!lk) return;
+        targetLon = lk.lon;
+        targetLat = lk.lat;
+        document.querySelectorAll('#pano-look-bar button').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+    document.getElementById('btn-pano-spot1').addEventListener('click', () => { loadPanoSpot('spot1'); targetLon = 180; targetLat = 2; });
+    document.getElementById('btn-pano-spot2').addEventListener('click', () => { loadPanoSpot('spot2'); targetLon = 18; targetLat = -2; });
+
+    // =========================================================================
+    // B) 3D配置・色カスタムシーン（Three.js GLB + タッチ編集）
+    // =========================================================================
+    const scene3d = new THREE.Scene();
+    scene3d.background = new THREE.Color(0x0b1220);
+
+    const calc3dFov = () => (isPortrait() ? 74 : 60);
+    const cam3d = new THREE.PerspectiveCamera(calc3dFov(), window.innerWidth / window.innerHeight, 0.05, 120);
+    const controls = new OrbitControls(cam3d, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.09;
     controls.rotateSpeed = 0.72;
@@ -335,12 +600,11 @@
     controls.maxDistance = 26.0;
     controls.maxPolarAngle = Math.PI * 0.96;
 
-    // 室内照明（昼 / 夜 切替）
     const hemi = new THREE.HemisphereLight(0xf2f7ff, 0x3b4a5e, 1.45);
-    scene.add(hemi);
+    scene3d.add(hemi);
     const dirLight = new THREE.DirectionalLight(0xffffff, 0.90);
     dirLight.position.copy(b2t(9.0, 5.5, 8.0));
-    scene.add(dirLight);
+    scene3d.add(dirLight);
 
     const interiorLights = [
       { pos: b2t(3.11, 8.20, 2.35), color: 0xfff8ef, day: 15.0, night: 7.0 },
@@ -351,10 +615,230 @@
     ].map((cfg) => {
       const pl = new THREE.PointLight(cfg.color, cfg.day, 14, 1.55);
       pl.position.copy(cfg.pos);
-      scene.add(pl);
+      scene3d.add(pl);
       return { light: pl, day: cfg.day, night: cfg.night };
     });
 
+    const ceilingMeshes = [];
+    const wallMats = new Set();
+    const seatMats = new Set();
+    const floorMats = new Set();
+    const movableUnits = new Map();   // id -> THREE.Group
+    const clonedUnits = [];           // { id, tpl, group }
+    let cloneCounter = 1;
+    let selectedUnit = null;
+    let editMode = false;
+    let glbLoaded = false;
+
+    const colorState = { wall: 'default', seat: 'default', floor: 'default' };
+
+    // 床の選択ハイライトリング
+    const selRingGeo = new THREE.RingGeometry(0.42, 0.50, 36);
+    selRingGeo.rotateX(-Math.PI / 2);
+    const selRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    const selRing = new THREE.Mesh(selRingGeo, selRingMat);
+    selRing.visible = false;
+    scene3d.add(selRing);
+
+    function updateSelRing() {
+      if (!selectedUnit || !selectedUnit.visible || !editMode) {
+        selRing.visible = false;
+        return;
+      }
+      const box = new THREE.Box3().setFromObject(selectedUnit);
+      const sz = new THREE.Vector3();
+      box.getSize(sz);
+      const r = Math.max(0.35, Math.hypot(sz.x, sz.z) * 0.56);
+      selRing.scale.set(r / 0.46, 1, r / 0.46);
+      selRing.position.set(selectedUnit.position.x, 0.025, selectedUnit.position.z);
+      selRing.visible = true;
+    }
+
+    function selectUnit(unit) {
+      selectedUnit = unit;
+      const lbl = document.getElementById('ed-selected-label');
+      lbl.textContent = unit ? `選択中：${unit.userData.label}（指でドラッグ移動・回転可）` : '家具をタップして指でドラッグ移動できます';
+      updateSelRing();
+    }
+
+    function applyColorTarget(target, hex) {
+      colorState[target] = hex;
+      const matSet = target === 'wall' ? wallMats : (target === 'seat' ? seatMats : floorMats);
+      matSet.forEach((m) => {
+        if (hex === 'default') {
+          if (m.userData.origMap !== undefined) m.map = m.userData.origMap;
+          m.color.setHex(0xffffff);
+        } else {
+          m.map = null;
+          m.color.set(hex);
+        }
+        m.needsUpdate = true;
+      });
+      const row = document.querySelector(`.swatch-row[data-target="${target}"]`);
+      if (row) {
+        row.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.hex.toLowerCase() === hex.toLowerCase()));
+      }
+    }
+
+    function buildMovableGroup(root, id, label, matchFn, kind) {
+      const matched = [];
+      root.traverse((o) => { if (o.isMesh && matchFn(o.name)) matched.push(o); });
+      if (matched.length === 0) return null;
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      matched.forEach((m) => box.expandByObject(m));
+      const c = new THREE.Vector3();
+      box.getCenter(c);
+      const grp = new THREE.Group();
+      grp.name = `Movable_${id}`;
+      grp.position.set(c.x, 0, c.z);
+      grp.userData = {
+        movableId: id,
+        label,
+        kind,
+        isClone: false,
+        initX: c.x,
+        initZ: c.z,
+        initRot: 0,
+      };
+      scene3d.add(grp);
+      matched.forEach((m) => grp.attach(m));
+      movableUnits.set(id, grp);
+      return grp;
+    }
+
+    function cloneFurniture(tplId, x = 3.10, z = -5.50, rotDeg = 0) {
+      const tpl = movableUnits.get(tplId);
+      if (!tpl) return null;
+      const clone = tpl.clone(true);
+      const cid = `clone_${cloneCounter++}`;
+      const label = tplId === 'table_2' ? `追加テーブル #${cloneCounter - 1}` : `追加椅子 #${cloneCounter - 1}`;
+      clone.name = `Movable_${cid}`;
+      clone.position.set(x, 0, z);
+      clone.rotation.y = THREE.MathUtils.degToRad(rotDeg);
+      clone.visible = true;
+      clone.userData = { movableId: cid, label, kind: tplId, isClone: true, tpl: tplId };
+      scene3d.add(clone);
+      movableUnits.set(cid, clone);
+      clonedUnits.push({ id: cid, tpl: tplId, group: clone });
+      return clone;
+    }
+
+    // URLハッシュ (#layout=...) シリアライズ＆復元
+    function encodeLayoutState() {
+      const moved = {};
+      movableUnits.forEach((grp, id) => {
+        if (grp.userData.isClone) return;
+        const dx = Math.abs(grp.position.x - grp.userData.initX);
+        const dz = Math.abs(grp.position.z - grp.userData.initZ);
+        const rotDeg = Math.round(THREE.MathUtils.radToDeg(grp.rotation.y));
+        if (dx > 0.02 || dz > 0.02 || rotDeg !== 0 || !grp.visible) {
+          moved[id] = [Number(grp.position.x.toFixed(2)), Number(grp.position.z.toFixed(2)), rotDeg, grp.visible ? 1 : 0];
+        }
+      });
+      const added = clonedUnits
+        .filter((c) => c.group.visible)
+        .map((c) => [c.tpl, Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2)), Math.round(THREE.MathUtils.radToDeg(c.group.rotation.y))]);
+
+      const payload = { v: 1, w: colorState.wall, s: colorState.seat, f: colorState.floor, m: moved, a: added };
+      const json = JSON.stringify(payload);
+      return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function applyLayoutFromHash() {
+      const hash = window.location.hash || '';
+      const match = hash.match(/layout=([A-Za-z0-9\-_]+)/);
+      if (!match) return false;
+      try {
+        const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+        const json = decodeURIComponent(escape(atob(b64)));
+        const data = JSON.parse(json);
+        if (data.w) applyColorTarget('wall', data.w);
+        if (data.s) applyColorTarget('seat', data.s);
+        if (data.f) applyColorTarget('floor', data.f);
+        if (data.m) {
+          Object.entries(data.m).forEach(([id, arr]) => {
+            const grp = movableUnits.get(id);
+            if (!grp) return;
+            grp.position.set(arr[0], 0, arr[1]);
+            grp.rotation.y = THREE.MathUtils.degToRad(arr[2] || 0);
+            grp.visible = arr[3] !== 0;
+          });
+        }
+        if (Array.isArray(data.a)) {
+          data.a.forEach(([tpl, x, z, rot]) => cloneFurniture(tpl, x, z, rot));
+        }
+        return true;
+      } catch (err) {
+        console.warn('Layout hash decode failed:', err);
+        return false;
+      }
+    }
+
+    // 家具ドラッグ操作（Raycaster + 床平面 y=0）
+    const raycaster = new THREE.Raycaster();
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const ptrNdc = new THREE.Vector2();
+    const hitPt = new THREE.Vector3();
+    let draggingFurniture = false;
+    const dragOffset = new THREE.Vector3();
+
+    function findMovableRoot(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.userData && cur.userData.movableId) return cur;
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    function setNdc(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      ptrNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      ptrNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (activeMode !== '3d' || !editMode || e.button > 0) return;
+      setNdc(e);
+      raycaster.setFromCamera(ptrNdc, cam3d);
+      const targets = [...movableUnits.values()].filter((g) => g.visible);
+      const hits = raycaster.intersectObjects(targets, true);
+      if (hits.length > 0) {
+        const unit = findMovableRoot(hits[0].object);
+        if (unit) {
+          selectUnit(unit);
+          if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
+            dragOffset.copy(unit.position).sub(hitPt);
+            draggingFurniture = true;
+            controls.enabled = false;
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!draggingFurniture || !selectedUnit) return;
+      setNdc(e);
+      raycaster.setFromCamera(ptrNdc, cam3d);
+      if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
+        const nx = Math.max(0.35, Math.min(5.85, hitPt.x + dragOffset.x));
+        const nz = Math.max(-10.55, Math.min(-0.45, hitPt.z + dragOffset.z));
+        selectedUnit.position.set(nx, 0, nz);
+        updateSelRing();
+      }
+    });
+
+    const stopFurnDrag = () => {
+      if (draggingFurniture) {
+        draggingFurniture = false;
+        controls.enabled = true;
+      }
+    };
+    renderer.domElement.addEventListener('pointerup', stopFurnDrag);
+    renderer.domElement.addEventListener('pointercancel', stopFurnDrag);
+
+    // 3Dカメラ＆照明・天井トグル
     let nightMode = false;
     function setNightMode(isNight) {
       nightMode = isNight;
@@ -367,7 +851,6 @@
       btn.classList.toggle('blue', !isNight);
     }
 
-    const ceilingMeshes = [];
     let ceilingVisible = true;
     function setCeilingVisible(vis) {
       ceilingVisible = vis;
@@ -390,93 +873,210 @@
       const p = PRESETS[key];
       if (!p) return;
       setCeilingVisible(p.ceil);
-      animFrom = {
-        t: 0,
-        startPos: camera.position.clone(),
-        endPos: p.pos.clone(),
-        startTarget: controls.target.clone(),
-        endTarget: p.target.clone(),
-      };
-      document.querySelectorAll('#preset-bar button').forEach((b) => {
-        b.classList.toggle('active', b.dataset.preset === key);
-      });
+      animFrom = { t: 0, startPos: cam3d.position.clone(), endPos: p.pos.clone(), startTarget: controls.target.clone(), endTarget: p.target.clone() };
+      document.querySelectorAll('#preset-bar button').forEach((b) => b.classList.toggle('active', b.dataset.preset === key));
     }
 
-    camera.position.copy(PRESETS.nw.pos);
+    cam3d.position.copy(PRESETS.nw.pos);
     controls.target.copy(PRESETS.nw.target);
     controls.update();
 
-    const loader = new GLTFLoader();
-    loader.load(
+    // GLB読み込み
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
       './exports/taramanta2_furnished.glb',
       (gltf) => {
         const root = gltf.scene;
         root.traverse((obj) => {
-          if (obj.isMesh) {
-            if (obj.name.startsWith('Ceiling_')) ceilingMeshes.push(obj);
-            if (obj.material) {
-              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-              mats.forEach((m) => {
-                if (obj.name.includes('Ceiling_MAT01') || obj.name.includes('Wa_Logo') || obj.name.includes('Projector') || obj.name.includes('Dartboard')) {
-                  m.side = THREE.DoubleSide;
-                }
-              });
+          if (!obj.isMesh) return;
+          if (obj.name.startsWith('Ceiling_')) ceilingMeshes.push(obj);
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            if (m.userData.origMap === undefined) m.userData.origMap = m.map;
+            if (m.name.includes('Wall_Blue')) wallMats.add(m);
+            if (m.name.includes('Orange_Fabric')) seatMats.add(m);
+            if (m.name.includes('Floor_Mortar')) floorMats.add(m);
+            if (obj.name.includes('Ceiling_MAT01') || obj.name.includes('Wa_Logo') || obj.name.includes('Projector') || obj.name.includes('Dartboard')) {
+              m.side = THREE.DoubleSide;
             }
-          }
+          });
         });
-        scene.add(root);
-        setCeilingVisible(true);
-        loadingEl.classList.add('hidden');
-        window.__TARAMANTA_LOADED__ = true;
-      },
-      (xhr) => {
-        if (xhr.total > 0) {
-          loadingText.textContent = `3Dデータを読み込み中... ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+        scene3d.add(root);
+
+        // 動かせる家具グループへ自動分類
+        buildMovableGroup(root, 'table_1', '焼肉テーブル①（椅子付）', (n) => n.startsWith('Yakiniku_Table_1_') || n.startsWith('Dining_Chair_1_') || n.startsWith('Dining_Chair_2_'), 'table');
+        buildMovableGroup(root, 'table_2', '焼肉テーブル②（椅子付）', (n) => n.startsWith('Yakiniku_Table_2_') || n.startsWith('Dining_Chair_3_') || n.startsWith('Dining_Chair_4_'), 'table');
+        buildMovableGroup(root, 'table_3', '焼肉テーブル③（椅子付）', (n) => n.startsWith('Yakiniku_Table_3_') || n.startsWith('Dining_Chair_5_') || n.startsWith('Dining_Chair_6_'), 'table');
+        buildMovableGroup(root, 'bench_west', '左壁オレンジ長椅子', (n) => n.startsWith('Bench_West_'), 'bench');
+        buildMovableGroup(root, 'barrel_set', '樽テーブル（スツール付）', (n) => n.startsWith('Barrel_'), 'barrel');
+        buildMovableGroup(root, 'bar_counter', '北東 L字バー', (n) => n.startsWith('Bar_Counter_'), 'bar');
+        for (let i = 1; i <= 6; i++) {
+          buildMovableGroup(root, `kchair_${i}`, `カウンター椅子 #${i}`, (n) => n.startsWith(`Kitchen_Counter_Chair_${i}_`), 'chair');
         }
+
+        glbLoaded = true;
+        setCeilingVisible(true);
+        const restored = applyLayoutFromHash();
+        if (restored) {
+          setMode('3d');
+          setEditMode(true);
+          showToast('共有された色・家具配置を復元しました');
+        }
+        checkAllReady();
       },
-      (err) => {
-        console.error('GLB Load Error:', err);
-        loadingText.textContent = `読み込みエラー: ${err?.message || err}`;
-      }
+      undefined,
+      (err) => { console.error('GLB error:', err); checkAllReady(); }
     );
 
-    // タブ切替（3Dウォーク / 平面図・画像）
-    const tab3d = document.getElementById('tab-3d');
-    const tabGal = document.getElementById('tab-gallery');
-    tab3d.addEventListener('click', () => {
-      document.body.classList.remove('mode-gallery');
-      tab3d.classList.add('active');
-      tabGal.classList.remove('active');
+    let panoReady = false;
+    function checkAllReady() {
+      if (panoReady && glbLoaded) {
+        loadingEl.classList.add('hidden');
+        window.__TARAMANTA_V2_READY__ = true;
+      }
+    }
+    loadPanoSpot('spot1', () => { panoReady = true; checkAllReady(); });
+
+    // =========================================================================
+    // C) タブ・編集UIイベント
+    // =========================================================================
+    let activeMode = 'pano';
+    function setMode(mode) {
+      activeMode = mode;
+      document.body.classList.remove('mode-pano', 'mode-3d', 'mode-gallery');
+      document.body.classList.add(`mode-${mode}`);
+      document.getElementById('tab-pano').classList.toggle('active', mode === 'pano');
+      document.getElementById('tab-3d').classList.toggle('active', mode === '3d');
+      document.getElementById('tab-gallery').classList.toggle('active', mode === 'gallery');
+      controls.enabled = (mode === '3d' && !draggingFurniture);
+    }
+
+    function setEditMode(on) {
+      editMode = on;
+      document.body.classList.toggle('editing', on);
+      const btn = document.getElementById('btn-edit-mode');
+      btn.textContent = on ? '✓ 編集を閉じる' : '🛠 色・家具を動かす';
+      btn.classList.toggle('on', on);
+      btn.classList.toggle('green', !on);
+      updateSelRing();
+    }
+
+    document.getElementById('tab-pano').addEventListener('click', () => setMode('pano'));
+    document.getElementById('tab-3d').addEventListener('click', () => setMode('3d'));
+    document.getElementById('tab-gallery').addEventListener('click', () => setMode('gallery'));
+    document.getElementById('btn-edit-mode').addEventListener('click', () => setEditMode(!editMode));
+    document.getElementById('btn-ceiling').addEventListener('click', () => setCeilingVisible(!ceilingVisible));
+    document.getElementById('btn-lighting').addEventListener('click', () => setNightMode(!nightMode));
+    document.getElementById('btn-hide-ui-p').addEventListener('click', () => document.body.classList.add('hud-hidden'));
+    document.getElementById('btn-hide-ui-3d').addEventListener('click', () => document.body.classList.add('hud-hidden'));
+    document.getElementById('btn-show-ui').addEventListener('click', () => document.body.classList.remove('hud-hidden'));
+
+    // 編集サブタブ
+    const edTabMove = document.getElementById('ed-tab-move');
+    const edTabColor = document.getElementById('ed-tab-color');
+    const edBodyMove = document.getElementById('ed-body-move');
+    const edBodyColor = document.getElementById('ed-body-color');
+    edTabMove.addEventListener('click', () => {
+      edTabMove.classList.add('active'); edBodyMove.classList.add('active');
+      edTabColor.classList.remove('active'); edBodyColor.classList.remove('active');
     });
-    tabGal.addEventListener('click', () => {
-      document.body.classList.add('mode-gallery');
-      tabGal.classList.add('active');
-      tab3d.classList.remove('active');
+    edTabColor.addEventListener('click', () => {
+      edTabColor.classList.add('active'); edBodyColor.classList.add('active');
+      edTabMove.classList.remove('active'); edBodyMove.classList.remove('active');
     });
 
-    // ライトボックス拡大
-    const lb = document.getElementById('lightbox');
-    const lbImg = document.getElementById('lb-img');
-    document.querySelectorAll('#gallery-view .card img').forEach((img) => {
-      img.addEventListener('click', () => {
-        lbImg.src = img.src;
-        lb.classList.add('open');
+    // 色スウォッチ＆ピッカー
+    document.querySelectorAll('.swatch-row').forEach((row) => {
+      const target = row.dataset.target;
+      row.querySelectorAll('.swatch').forEach((sw) => {
+        sw.addEventListener('click', () => {
+          applyColorTarget(target, sw.dataset.hex);
+          showToast('色を変更しました');
+        });
       });
     });
-    const closeLb = () => lb.classList.remove('open');
-    document.getElementById('lb-close').addEventListener('click', closeLb);
-    lb.addEventListener('click', (e) => { if (e.target === lb) closeLb(); });
+    document.getElementById('pick-wall').addEventListener('input', (e) => applyColorTarget('wall', e.target.value));
+    document.getElementById('pick-seat').addEventListener('input', (e) => applyColorTarget('seat', e.target.value));
+    document.getElementById('pick-floor').addEventListener('input', (e) => applyColorTarget('floor', e.target.value));
 
-    // HUDボタン
+    // 家具アクションボタン
+    document.getElementById('ed-top-view').addEventListener('click', () => goPreset('plan'));
+    document.getElementById('ed-rot-l').addEventListener('click', () => {
+      if (!selectedUnit) { showToast('先に家具をタップしてください'); return; }
+      selectedUnit.rotation.y += Math.PI / 4;
+      updateSelRing();
+    });
+    document.getElementById('ed-rot-r').addEventListener('click', () => {
+      if (!selectedUnit) { showToast('先に家具をタップしてください'); return; }
+      selectedUnit.rotation.y -= Math.PI / 4;
+      updateSelRing();
+    });
+    document.getElementById('ed-add-table').addEventListener('click', () => {
+      const c = cloneFurniture('table_2', 3.10 + (Math.random() - 0.5) * 0.4, -5.20 + (Math.random() - 0.5) * 0.4, 0);
+      if (c) { selectUnit(c); showToast('テーブルを追加しました（ドラッグで配置可）'); }
+    });
+    document.getElementById('ed-add-chair').addEventListener('click', () => {
+      const c = cloneFurniture('kchair_1', 3.10, -4.60, 0);
+      if (c) { selectUnit(c); showToast('椅子を追加しました（ドラッグで配置可）'); }
+    });
+    document.getElementById('ed-del-item').addEventListener('click', () => {
+      if (!selectedUnit) { showToast('先に家具をタップしてください'); return; }
+      selectedUnit.visible = false;
+      showToast(`${selectedUnit.userData.label} を非表示にしました`);
+      selectUnit(null);
+    });
+    document.getElementById('ed-reset-all').addEventListener('click', () => {
+      applyColorTarget('wall', 'default');
+      applyColorTarget('seat', 'default');
+      applyColorTarget('floor', 'default');
+      movableUnits.forEach((grp) => {
+        if (grp.userData.isClone) {
+          grp.visible = false;
+        } else {
+          grp.position.set(grp.userData.initX, 0, grp.userData.initZ);
+          grp.rotation.y = 0;
+          grp.visible = true;
+        }
+      });
+      selectUnit(null);
+      history.replaceState(null, '', window.location.pathname);
+      showToast('色と家具配置を初期状態に戻しました');
+    });
+
+    // 1タップ共有URL（iOS LINE共有シート or クリップボードコピー）
+    document.getElementById('btn-share-layout').addEventListener('click', async () => {
+      const encoded = encodeLayoutState();
+      const shareUrl = `${window.location.origin}${window.location.pathname}#layout=${encoded}`;
+      history.replaceState(null, '', `#layout=${encoded}`);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'たらまんた2号店 3D配置・色案', url: shareUrl });
+          showToast('共有シートを開きました');
+          return;
+        } catch (e) { /* cancelled -> fallback copy */ }
+      }
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('配置つきURLをコピーしました（そのままLINE等に貼れます）');
+      } catch (e) {
+        showToast('アドレスバーのURLをコピーして共有できます');
+      }
+    });
+
+    // 3D視点プリセット & ライトボックス
     document.querySelectorAll('#preset-bar button').forEach((btn) => {
       btn.addEventListener('click', () => goPreset(btn.dataset.preset));
     });
-    document.getElementById('btn-ceiling').addEventListener('click', () => setCeilingVisible(!ceilingVisible));
-    document.getElementById('btn-lighting').addEventListener('click', () => setNightMode(!nightMode));
-    document.getElementById('btn-hide-ui').addEventListener('click', () => document.body.classList.add('hud-hidden'));
-    document.getElementById('btn-show-ui').addEventListener('click', () => document.body.classList.remove('hud-hidden'));
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    document.querySelectorAll('#gallery-view .card img').forEach((img) => {
+      img.addEventListener('click', () => { lbImg.src = img.src; lb.classList.add('open'); });
+    });
+    document.getElementById('lb-close').addEventListener('click', () => lb.classList.remove('open'));
+    lb.addEventListener('click', (e) => { if (e.target === lb) lb.classList.remove('open'); });
 
-    // タッチ移動パッド + PCキーボード移動
+    // 3Dタッチ移動パッド & キーボード
     const activeActs = new Set();
     document.querySelectorAll('#walk-pad .pad-btn').forEach((btn) => {
       const act = btn.dataset.act;
@@ -487,11 +1087,11 @@
       btn.addEventListener('pointerleave', stop);
       btn.addEventListener('pointercancel', stop);
     });
-
     const keys = new Set();
     window.addEventListener('keydown', (e) => keys.add(e.code));
     window.addEventListener('keyup', (e) => keys.delete(e.code));
 
+    // メイン描画ループ
     const clock = new THREE.Clock();
     const fwd = new THREE.Vector3();
     const right = new THREE.Vector3();
@@ -502,53 +1102,66 @@
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      if (animFrom) {
-        animFrom.t = Math.min(1, animFrom.t + dt * 2.6);
-        const s = 1 - Math.pow(1 - animFrom.t, 3);
-        camera.position.lerpVectors(animFrom.startPos, animFrom.endPos, s);
-        controls.target.lerpVectors(animFrom.startTarget, animFrom.endTarget, s);
-        if (animFrom.t >= 1) animFrom = null;
+      if (activeMode === 'pano') {
+        panoLon += (targetLon - panoLon) * Math.min(1, dt * 10);
+        panoLat += (targetLat - panoLat) * Math.min(1, dt * 10);
+        const phi = THREE.MathUtils.degToRad(90 - panoLat);
+        const theta = THREE.MathUtils.degToRad(panoLon);
+        panoCamera.lookAt(
+          Math.sin(phi) * Math.cos(theta),
+          Math.cos(phi),
+          Math.sin(phi) * Math.sin(theta)
+        );
+        renderer.render(panoScene, panoCamera);
+      } else if (activeMode === '3d') {
+        if (animFrom) {
+          animFrom.t = Math.min(1, animFrom.t + dt * 2.6);
+          const s = 1 - Math.pow(1 - animFrom.t, 3);
+          cam3d.position.lerpVectors(animFrom.startPos, animFrom.endPos, s);
+          controls.target.lerpVectors(animFrom.startTarget, animFrom.endTarget, s);
+          if (animFrom.t >= 1) animFrom = null;
+        }
+
+        const turnDir = (activeActs.has('turnL') ? 1 : 0) - (activeActs.has('turnR') ? 1 : 0);
+        if (turnDir !== 0) {
+          animFrom = null;
+          offset.copy(controls.target).sub(cam3d.position);
+          offset.applyAxisAngle(cam3d.up, turnDir * 1.45 * dt);
+          controls.target.copy(cam3d.position).add(offset);
+        }
+
+        const speed = 2.8 * dt;
+        cam3d.getWorldDirection(fwd);
+        fwd.y = 0;
+        if (fwd.lengthSq() > 1e-6) fwd.normalize();
+        right.crossVectors(fwd, cam3d.up).normalize();
+        move.set(0, 0, 0);
+        if (activeActs.has('fwd') || keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, speed);
+        if (activeActs.has('back') || keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -speed);
+        if (activeActs.has('right') || keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, speed);
+        if (activeActs.has('left') || keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -speed);
+        if (keys.has('KeyE')) move.y += speed * 0.7;
+        if (keys.has('KeyQ')) move.y -= speed * 0.7;
+        if (move.lengthSq() > 0) {
+          animFrom = null;
+          cam3d.position.add(move);
+          controls.target.add(move);
+        }
+
+        controls.update();
+        renderer.render(scene3d, cam3d);
       }
-
-      // 左右ターン（タッチパッド ↶ / ↷）
-      const turnDir = (activeActs.has('turnL') ? 1 : 0) - (activeActs.has('turnR') ? 1 : 0);
-      if (turnDir !== 0) {
-        animFrom = null;
-        offset.copy(controls.target).sub(camera.position);
-        offset.applyAxisAngle(camera.up, turnDir * 1.45 * dt);
-        controls.target.copy(camera.position).add(offset);
-      }
-
-      // 前後左右移動（タッチパッド or WASD / 矢印）
-      const speed = 2.8 * dt;
-      camera.getWorldDirection(fwd);
-      fwd.y = 0;
-      if (fwd.lengthSq() > 1e-6) fwd.normalize();
-      right.crossVectors(fwd, camera.up).normalize();
-      move.set(0, 0, 0);
-
-      if (activeActs.has('fwd') || keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, speed);
-      if (activeActs.has('back') || keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -speed);
-      if (activeActs.has('right') || keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, speed);
-      if (activeActs.has('left') || keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -speed);
-      if (keys.has('KeyE')) move.y += speed * 0.7;
-      if (keys.has('KeyQ')) move.y -= speed * 0.7;
-
-      if (move.lengthSq() > 0) {
-        animFrom = null;
-        camera.position.add(move);
-        controls.target.add(move);
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
     }
     animate();
 
     window.addEventListener('resize', () => {
-      camera.fov = calcFov();
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      const asp = window.innerWidth / window.innerHeight;
+      panoCamera.fov = isPortrait() ? 78 : 66;
+      panoCamera.aspect = asp;
+      panoCamera.updateProjectionMatrix();
+      cam3d.fov = calc3dFov();
+      cam3d.aspect = asp;
+      cam3d.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
   </script>
