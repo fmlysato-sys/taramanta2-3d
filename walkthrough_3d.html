@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD_TARAMANTA2_3D_EDITOR_VR_V2 -->
+<!-- BUILD_TARAMANTA2_3D_EDITOR_VR_V2B -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
@@ -92,7 +92,8 @@
     }
 
     /* Mode visibility rules */
-    .only-pano, .only-3d { display: none; }
+    body:not(.mode-pano) .only-pano { display: none !important; }
+    body:not(.mode-3d) .only-3d { display: none !important; }
     body.mode-pano .only-pano { display: flex; }
     body.mode-3d .only-3d { display: flex; }
     body.mode-3d #walk-pad { display: grid; }
